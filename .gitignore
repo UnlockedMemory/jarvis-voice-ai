@@ -1,0 +1,19 @@
+# Python / Core Server
+core-server/.venv/
+core-server/__pycache__/
+*.py[cod]
+.env
+
+# Android / Gradle
+android-app/.gradle/
+android-app/.idea/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/captures/
+android-app/.cxx/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
