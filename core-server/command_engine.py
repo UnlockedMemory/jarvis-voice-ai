@@ -1,13 +1,11 @@
-"""Natural-language Russian/English command parser & Windows executor for Jarvis Voice AI."""
+"""Natural-language Russian/English command parser & Windows executor for Jarvis Voice AI (PC)."""
 
 from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
 import datetime
-import os
 import re
-import socket
 import subprocess
 import urllib.parse
 import webbrowser
@@ -71,7 +69,6 @@ def _press_combo(vks: list[int]) -> None:
 
 
 def set_volume_percent(percent: int) -> str:
-    """Sets approximate Windows volume by stepping down to 0 and stepping up (2% per Win32 step)."""
     p = max(0, min(100, percent))
     _press_vk(VK["vol_down"], times=50)
     steps = round(p / 2)
@@ -80,44 +77,16 @@ def set_volume_percent(percent: int) -> str:
     return f"Громкость установлена примерно на {p}%"
 
 
-def speak_windows(text: str) -> None:
-    """Non-blocking offline Windows TTS using built-in System.Speech."""
-    clean = text.replace("'", " ").replace('"', " ").replace("\n", " ").strip()[:240]
-    if not clean:
-        return
-    ps = (
-        "Add-Type -AssemblyName System.Speech; "
-        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        f"$s.Speak('{clean}')"
-    )
-    subprocess.Popen(
-        ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
-
-
-def get_local_ip() -> str:
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("8.8.8.8", 80))
-            return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-
-
 def split_chain(text: str) -> list[str]:
-    """Splits chained voice commands like 'сделай звук 30%, поставь таймер 45 мин и открой ютуб'."""
-    # Remove wake word prefix if present
     cleaned = re.sub(r"^(привет\s+)?(джарвис|jarvis)[,\s!:-]*", "", text.strip(), flags=re.IGNORECASE)
     parts = re.split(r"\s*(?:,|;|\bи\b|\bпотом\b|\bа также\b|\bзатем\b)\s*", cleaned, flags=re.IGNORECASE)
     return [p.strip() for p in parts if p.strip()]
 
 
 def execute_single_clause(clause: str) -> dict[str, Any] | None:
-    """Attempts to match & execute a single natural-language command. Returns None if it should go to AI."""
     low = clause.lower().strip()
 
-    # 1. Shutdown timer: "выключи комп через 45 минут" / "таймер выключения на 30 минут"
+    # 1. Shutdown timer
     m_timer = re.search(
         r"(выключ|таймер\s+выключени|таймер\s+сна|выруби).*?(\d+)\s*(мин|минут|час|часа|часов|сек)",
         low,
@@ -151,7 +120,7 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
         subprocess.Popen(["shutdown", "/r", "/t", "10"], creationflags=subprocess.CREATE_NO_WINDOW)
         return {"action": "restart", "detail": "Перезагрузка ПК через 10 секунд."}
 
-    # 3. Volume exact percentage: "звук на 30%" / "громкость 50"
+    # 3. Volume
     m_vol = re.search(r"(звук|громкост\w*)\D*(\d{1,3})\s*%?", low)
     if m_vol:
         pct = int(m_vol.group(2))
@@ -169,7 +138,7 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
         _press_vk(VK["vol_up"], times=5)
         return {"action": "volume_up", "detail": "Громкость увеличена."}
 
-    # 4. Media controls
+    # 4. Media
     if any(k in low for k in ("пауза", "паузу", "продолжи", "включи музыку", "плей", "play", "pause")):
         _press_vk(VK["play_pause"])
         return {"action": "play_pause", "detail": "Воспроизведение переключено (Play/Pause)."}
@@ -182,7 +151,7 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
         _press_vk(VK["prev_track"])
         return {"action": "prev_track", "detail": "Вернул предыдущий трек."}
 
-    # 5. Window / Desktop shortcuts
+    # 5. Windows shortcuts
     if any(k in low for k in ("сверни все окна", "рабочий стол", "сверни окна")):
         _press_combo([VK["win"], VK["d"]])
         return {"action": "win_d", "detail": "Все окна свёрнуты (Win+D)."}
@@ -195,7 +164,7 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
         _press_vk(VK["prtscr"])
         return {"action": "screenshot", "detail": "Снимок экрана сделан (PrtScr)."}
 
-    # 6. Web Search: "найди в ютубе ..." / "погугли ..."
+    # 6. Web Search
     m_yt = re.search(r"(?:найди|включи|поищи)\s+(?:на|в)\s+(?:ютубе|youtube)\s+(.+)", low)
     if m_yt:
         q = urllib.parse.quote_plus(m_yt.group(1).strip())
@@ -208,7 +177,7 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
         webbrowser.open(f"https://www.google.com/search?q={q}")
         return {"action": "google_search", "detail": f"Открыл поиск в Google: «{m_google.group(1).strip()}»."}
 
-    # 7. Open popular sites & Windows apps
+    # 7. Popular sites & apps
     sites = {
         ("youtube", "ютуб"): ("YouTube", "https://www.youtube.com"),
         ("google", "гугл"): ("Google", "https://www.google.com"),
@@ -217,6 +186,7 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
         ("яндекс", "yandex"): ("Яндекс", "https://ya.ru"),
         ("twitch", "твич"): ("Twitch", "https://www.twitch.tv"),
         ("музыку", "яндекс музыку"): ("Яндекс Музыка", "https://music.yandex.ru"),
+        ("телеграм", "telegram"): ("Telegram Web", "https://web.telegram.org"),
     }
     if any(w in low for w in ("открой", "запусти", "вруби", "open")):
         for keys, (title, url) in sites.items():
@@ -251,19 +221,13 @@ def execute_single_clause(clause: str) -> dict[str, Any] | None:
 
 
 def parse_and_execute(text: str) -> tuple[list[dict[str, Any]], list[str]]:
-    """
-    Executes all matched local Windows commands in a chained phrase.
-    Returns (executed_actions, unmatched_clauses_for_ai).
-    """
     clauses = split_chain(text)
     executed: list[dict[str, Any]] = []
     unmatched: list[str] = []
-
     for clause in clauses:
         res = execute_single_clause(clause)
         if res is not None:
             executed.append(res)
         else:
             unmatched.append(clause)
-
     return executed, unmatched
