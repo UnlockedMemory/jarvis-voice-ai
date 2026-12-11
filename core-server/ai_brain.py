@@ -1,4 +1,4 @@
-"""Standalone AI Brain for Jarvis Voice AI (works for anyone via Gemini API key or OpenAI-compatible API, no Antigravity needed)."""
+"""Standalone AI Brain for Jarvis Voice AI (supports both AIza... AI Studio keys and AQ.... Vertex Express keys)."""
 
 from __future__ import annotations
 
@@ -48,7 +48,11 @@ class JarvisAiBrain:
 
     @property
     def mode(self) -> str:
-        return "gemini_api" if self.gemini_api_key else "offline_commands"
+        if not self.gemini_api_key:
+            return "offline_commands"
+        if self.gemini_api_key.startswith("AQ."):
+            return "vertex_express"
+        return "gemini_api"
 
     def status(self) -> dict[str, Any]:
         return {
@@ -62,7 +66,7 @@ class JarvisAiBrain:
             return (
                 f"Команда «{prompt}» не найдена среди локальных действий Windows. "
                 "Чтобы Джарвис отвечал на любые вопросы через ИИ, нажмите «⚙️ Настройки ИИ» вверху окна "
-                "и вставьте бесплатный ключ Gemini API (получить можно на aistudio.google.com)."
+                "и вставьте бесплатный ключ с aistudio.google.com/api-keys."
             )
 
         system_prompt = (
@@ -70,14 +74,34 @@ class JarvisAiBrain:
             "Отвечай кратко, дружелюбно и по-русски (1–3 предложения, удобно для озвучивания голосом).\n\n"
             f"Запрос пользователя: {prompt}"
         )
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model}:generateContent?key={self.gemini_api_key}"
-        )
+
+        # Automatically route AQ.* keys to Vertex AI Express Mode and AIza* keys to AI Studio
+        if self.gemini_api_key.startswith("AQ."):
+            url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{self.model}:generateContent"
+            headers = {
+                "x-goog-api-key": self.gemini_api_key,
+                "Content-Type": "application/json",
+            }
+            body = {"contents": [{"role": "user", "parts": [{"text": system_prompt}]}]}
+        else:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{self.model}:generateContent?key={self.gemini_api_key}"
+            )
+            headers = {"Content-Type": "application/json"}
+            body = {"contents": [{"parts": [{"text": system_prompt}]}]}
+
         async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(url, json={"contents": [{"parts": [{"text": system_prompt}]}]})
-            if resp.status_code == 400 or resp.status_code == 403:
-                return "Неверный Gemini API ключ. Проверьте ключ в «⚙️ Настройки ИИ»."
+            resp = await client.post(url, headers=headers, json=body)
+            if resp.status_code == 429:
+                return "Превышен бесплатный лимит запросов. Подождите минуту и попробуйте снова."
+            if resp.status_code in (400, 401, 403):
+                detail = resp.text[:220]
+                if "location" in detail.lower() or "region" in detail.lower():
+                    return "Google API недоступен в текущем регионе. Включите VPN (США/Европа) и повторите запрос."
+                return f"Ошибка ключа или запроса ({resp.status_code}). Проверьте API-ключ в «⚙️ Настройки ИИ»."
+            if resp.status_code == 404:
+                return f"Модель «{self.model}» не найдена. Попробуйте указать `gemini-2.5-flash` или `gemini-2.0-flash` в «⚙️ Настройки ИИ»."
             resp.raise_for_status()
             candidates = resp.json().get("candidates", [])
             if not candidates:
