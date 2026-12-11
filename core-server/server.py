@@ -1,4 +1,4 @@
-"""Jarvis Voice AI — Standalone Windows Desktop App (EXE-ready, no Antigravity required)."""
+"""Jarvis Voice AI — Native Windows Desktop Application (pywebview + FastAPI, no browser tabs, no console)."""
 
 from __future__ import annotations
 
@@ -6,13 +6,11 @@ import json
 import os
 from pathlib import Path
 import platform
-import shutil
-import subprocess
+import socket
 import sys
 import threading
 import time
 import uuid
-import webbrowser
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -22,15 +20,22 @@ from pydantic import BaseModel
 from ai_brain import JarvisAiBrain
 import command_engine
 
-PORT = int(os.environ.get("JARVIS_PORT", "8787"))
-
 
 def _resource_path(filename: str) -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
     return base / filename
 
 
-app = FastAPI(title="Jarvis Voice AI — Windows Desktop")
+def _pick_port(preferred: int = 8787) -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if s.connect_ex(("127.0.0.1", preferred)) != 0:
+            return preferred
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+app = FastAPI(title="Jarvis Voice AI — Native Desktop")
 brain = JarvisAiBrain()
 DESKTOP_HTML = _resource_path("desktop_ui.html").read_text(encoding="utf-8")
 
@@ -102,7 +107,7 @@ class CommandRequest(BaseModel):
 
 class SettingsRequest(BaseModel):
     gemini_api_key: str = ""
-    model: str = "gemini-2.5-flash"
+    model: str = "ollama:deepseek-r1:7b"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -112,7 +117,7 @@ async def desktop_ui() -> HTMLResponse:
 
 @app.get("/api/info")
 async def get_info() -> dict[str, Any]:
-    return {"hostname": platform.node(), "port": PORT, "ai": brain.status()}
+    return {"hostname": platform.node(), "ai": brain.status()}
 
 
 @app.post("/api/settings")
@@ -161,27 +166,39 @@ async def ws_endpoint(ws: WebSocket) -> None:
         hub.disconnect(ws)
 
 
-def _open_desktop_window(url: str) -> None:
-    time.sleep(1.4)
-    edge = shutil.which("msedge") or r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-    if os.path.exists(edge):
-        subprocess.Popen([edge, f"--app={url}", "--window-size=1120,760"])
-    else:
-        webbrowser.open(url)
+def _run_server(port: int) -> None:
+    import uvicorn
+
+    # log_config=None is required for PyInstaller --noconsole (where sys.stdout/stderr are None)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_config=None)
 
 
 if __name__ == "__main__":
-    import uvicorn
+    preferred = int(os.environ.get("JARVIS_PORT", "8787"))
+    port = _pick_port(preferred)
+    url = f"http://127.0.0.1:{port}"
 
-    url = f"http://127.0.0.1:{PORT}"
-    print("=" * 54)
-    print("  JARVIS Voice AI — Windows Desktop")
-    print(f"  Интерфейс: {url}")
-    print(f"  Режим ИИ:  {brain.mode}")
-    print("  Закройте это окно, чтобы остановить Джарвиса.")
-    print("=" * 54)
+    if os.environ.get("JARVIS_HEADLESS") == "1":
+        _run_server(port)
+    else:
+        server_thread = threading.Thread(target=_run_server, args=(port,), daemon=True)
+        server_thread.start()
 
-    if os.environ.get("JARVIS_NO_BROWSER") != "1":
-        threading.Thread(target=_open_desktop_window, args=(url,), daemon=True).start()
+        # Wait briefly until local server is ready
+        for _ in range(40):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                if s.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.1)
 
-    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+        import webview
+
+        webview.create_window(
+            title="JARVIS Voice AI",
+            url=url,
+            width=1120,
+            height=760,
+            min_size=(780, 560),
+            background_color="#060916",
+        )
+        webview.start(gui="edgechromium")

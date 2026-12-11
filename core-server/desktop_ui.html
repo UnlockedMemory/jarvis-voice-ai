@@ -186,21 +186,20 @@
 
   <div class="modal-bg" id="settingsModal">
     <div class="modal">
-      <h2>⚙️ Настройки ИИ (OpenRouter / Gemini)</h2>
+      <h2>⚙️ Настройки ИИ (Ollama / OpenRouter / Gemini)</h2>
       <p style="font-size:13px;color:var(--muted);line-height:1.45">
-        Локальные команды Windows работают <b>без ключа</b>. Для ИИ-ответов поддерживаются оба сервиса:<br/>
-        • <b>OpenRouter (без VPN в РФ):</b> ключ <code style="color:var(--cyan)">sk-or-...</code> с
-        <a href="https://openrouter.ai/keys" target="_blank" style="color:var(--cyan)">openrouter.ai/keys</a> (модель <code style="color:var(--cyan)">openrouter/free</code>)<br/>
-        • <b>Gemini API (нужен VPN в РФ):</b> ключ <code style="color:var(--cyan)">AIza...</code> с
-        <a href="https://aistudio.google.com/api-keys" target="_blank" style="color:var(--cyan)">aistudio.google.com/api-keys</a>
+        Локальные команды Windows работают <b>без ключа</b>. Для ИИ-ответов выберите любой вариант:<br/>
+        • <b>Локальный DeepSeek (Ollama — без VPN и без ключа):</b> оставьте ключ пустым и укажите модель <code style="color:var(--cyan)">ollama:deepseek-r1:7b</code><br/>
+        • <b>OpenRouter:</b> ключ <code style="color:var(--cyan)">sk-or-...</code> (модель <code style="color:var(--cyan)">openrouter/free</code>)<br/>
+        • <b>Gemini API:</b> ключ <code style="color:var(--cyan)">AIza...</code> (модель <code style="color:var(--cyan)">gemini-2.5-flash</code>)
       </p>
       <div>
-        <label>API Key (OpenRouter sk-or-... или Gemini AIza...)</label>
-        <input id="apiKeyInput" type="password" placeholder="sk-or-v1-... или AIza..." oninput="autoPickModel(this.value)" />
+        <label>API Key (оставьте пустым для локальной Ollama)</label>
+        <input id="apiKeyInput" type="password" placeholder="Пусто для Ollama, или sk-or-... / AIza..." oninput="autoPickModel(this.value)" />
       </div>
       <div>
-        <label>Модель (выбирается автоматически по ключу)</label>
-        <input id="modelInput" type="text" value="openrouter/free" />
+        <label>Модель</label>
+        <input id="modelInput" type="text" value="ollama:deepseek-r1:7b" />
       </div>
       <div class="modal-actions">
         <button class="pill" onclick="closeSettings()">Отмена</button>
