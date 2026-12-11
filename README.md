@@ -1,26 +1,25 @@
 <div align="center">
 
-# 🎙️✨ JARVIS Voice AI
+# 🎙️✨ JARVIS Voice AI (Windows)
 
-**Голосовой ассистент «Джарвис» для управления Windows-компьютером в двух полноценных вариантах — прямо с ПК (Desktop-приложение) и с Android-смартфона!**
+**Автономный голосовой ассистент «Джарвис» для Windows ПК: красивый интерфейс с переливающимся Aurora-фоном, распознавание русской речи, цепочки системных команд и встроенный ИИ — работает у любого пользователя без Python и без Antigravity!**
 
-[![Windows Desktop](https://img.shields.io/badge/Windows-Desktop%20App%20%2B%20FastAPI-0078D6?style=for-the-badge&logo=windows&logoColor=white)](core-server/)
-[![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=white)](android-app/)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20(.exe)-0078D6?style=for-the-badge&logo=windows&logoColor=white)](../../releases)
+[![Python](https://img.shields.io/badge/Source-Python%203.11%2B%20FastAPI-3776AB?style=for-the-badge&logo=python&logoColor=white)](core-server/)
 [![Voice](https://img.shields.io/badge/Voice-RU%20Speech%20%2B%20TTS-EC4899?style=for-the-badge)](TUTORIAL.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
 
-> 📖 **[Полный пошаговый туториал (TUTORIAL.md)](TUTORIAL.md)** • 📦 **[Скачать APK и исходники (Releases)](../../releases)**
+> ⬇️ **[Скачать готовый JarvisVoiceAI.exe (Releases)](../../releases)** • 📖 **[Полный туториал (TUTORIAL.md)](TUTORIAL.md)**
 
 </div>
 
 ---
 
-## ✨ Два варианта управления на одном ядре
+## ⚡ Запуск за 10 секунд (без Python и сложных настроек)
 
-| Вариант | Как работает | Особенности |
-| :--- | :--- | :--- |
-| 💻 **ПК-версия (Desktop UI)** | Запускается в отдельном окне без рамок (`msedge --app`) прямо на Windows | Переливающийся Aurora-фон, пульсирующая сфера Джарвиса, голосовой ввод с микрофона ПК (RU), озвучка ответов, быстрые чипы и текстовый ввод |
-| 📱 **Android-приложение** | Нативный клиент на Kotlin + Jetpack Compose + Material 3 | Распознавание речи `SpeechRecognizer` (ru-RU), озвучка ответов `TextToSpeech`, пульсирующая сфера, единая история команд с ПК в реальном времени |
+1. Перейдите в раздел **[Releases](../../releases)** и скачайте **`JarvisVoiceAI.exe`**.
+2. Запустите `JarvisVoiceAI.exe` двойным кликом.
+3. Автоматически откроется красивое окно **JARVIS Voice AI** — нажмите на пульсирующую сферу **🎙️**, разрешите микрофон и говорите команды по-русски!
 
 ---
 
@@ -29,55 +28,51 @@
 Можно сказать одной фразой сразу несколько действий:
 > *«Джарвис, сделай звук на 30%, поставь таймер выключения на 45 минут и открой YouTube»*
 
-- **🔊 Громкость и медиа:** «звук на 40%», «тише / громче», «выключи звук», «пауза / продолжи», «следующий / предыдущий трек».
-- **🌐 Сайты и поиск:** «открой YouTube / VK / GitHub / Google / Яндекс Музыку», «найди в ютубе lofi hip hop», «погугли погоду».
-- **🪟 Программы и окна:** «открой блокнот / калькулятор / проводник / диспетчер задач / настройки», «сверни все окна», «переключи окно», «сделай скриншот».
+- **🔊 Звук и медиа:** «звук на 40%», «тише / громче», «выключи звук», «пауза / продолжи», «следующий / предыдущий трек».
+- **🌐 Сайты и поиск:** «открой YouTube / Google / GitHub / ВК / Яндекс / Telegram / Twitch / Яндекс Музыку», «найди в ютубе lofi music», «погугли курс доллара».
+- **🪟 Программы и окна:** «открой блокнот / калькулятор / проводник / диспетчер задач / настройки / браузер / терминал», «сверни все окна», «переключи окно», «сделай скриншот».
 - **⏱️ Таймеры и питание:** «выключи комп через 45 минут», «отмени выключение», «заблокируй экран», «режим сна», «перезагрузи компьютер».
-- **🤖 Умные ответы ИИ:** всё, что не является локальной командой Windows (например, *«объясни простыми словами, как работает Wi-Fi»*), автоматически уходит в **Antigravity** (или **Gemini API**) и озвучивается голосом!
+- **🤖 Умные ответы ИИ (опционально):** все локальные команды работают **сразу без ключей**. А если хотите задавать Джарвису любые вопросы, нажмите **⚙️ Настройки ИИ** прямо в окне и вставьте бесплатный ключ **Gemini API** (получить можно за минуту на [aistudio.google.com](https://aistudio.google.com/apikey)).
 
 ---
 
-## 🏗️ Архитектура
+## 📂 Структура исходников
 
-```mermaid
-flowchart LR
-    PCUI["💻 Windows Desktop UI<br/>(Aurora Orb + Web Speech)"]
-    Phone["📱 Android App<br/>(Compose + SpeechRecognizer + TTS)"]
-    Server["⚡ Jarvis Core Server<br/>(FastAPI + WebSocket :8787)"]
-    Engine["🪟 Command Engine<br/>(Chain Parser + Win32 ctypes)"]
-    AI["🤖 AI Brain<br/>(Antigravity / Gemini API)"]
-
-    PCUI <-->|"WS :8787"| Server
-    Phone <-->|"WS :8787 (PIN)"| Server
-    Server --> Engine
-    Server <--> AI
+```text
+jarvis-voice-ai/
+├── core-server/
+│   ├── server.py           # Локальный FastAPI + WebSocket сервер и автозапуск окна
+│   ├── command_engine.py   # Парсер цепочек русских команд + нативный Win32 ctypes
+│   ├── ai_brain.py         # Подключение Gemini API + сохранение ключа в jarvis_config.json
+│   ├── desktop_ui.html     # Интерфейс с переливающимся Aurora-фоном, сферой и микрофоном
+│   ├── start_jarvis.ps1    # Запуск из исходников (Python)
+│   ├── build_exe.ps1       # Сборка автономного JarvisVoiceAI.exe через PyInstaller
+│   └── requirements.txt    # Зависимости Python
+├── TUTORIAL.md             # Полное пошаговое руководство
+├── LICENSE                 # MIT
+└── README.md
 ```
 
 ---
 
-## 🚀 Быстрый старт
+## 🛠️ Запуск или сборка `.exe` из исходников
 
-### Вариант 1 — На компьютере (Windows)
+Если хотите запустить из Python или собрать `.exe` самостоятельно (нужен Python 3.11+):
+
 ```powershell
 cd core-server
-.\start_jarvis.ps1 -Pin 1234 -Port 8787
+.\start_jarvis.ps1        # запуск из исходников
+.\build_exe.ps1           # сборка dist\JarvisVoiceAI.exe
 ```
-Сервер сам установит зависимости в `.venv` и откроет красивое окно **JARVIS Voice AI**.
-
-### Вариант 2 — С телефона (Android)
-1. Скачайте `app-debug.apk` из раздела **[Releases](../../releases)** и установите на Android.
-2. Откройте порт `8787` в Брандмауэре Windows (команда есть в [TUTORIAL.md](TUTORIAL.md)).
-3. В приложении нажмите ⚙️ и введите **IP ПК**, порт `8787`, PIN `1234`.
-4. Нажмите на неоновую сферу и говорите!
-
----
-
-## 📄 Лицензия
-
-[MIT](LICENSE)
 
 ---
 
 ## 💬 Поддержка и обратная связь
 
 Если возникнут проблемы, вопросы или предложения по проекту — пишите в Telegram: **[@UHCplayer](https://t.me/UHCplayer)**
+
+---
+
+## 📄 Лицензия
+
+Проект распространяется под лицензией [MIT](LICENSE).
