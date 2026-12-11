@@ -1,4 +1,4 @@
-"""Standalone AI Brain for Jarvis Voice AI (supports both AIza... AI Studio keys and AQ.... Vertex Express keys)."""
+"""Standalone AI Brain for Jarvis Voice AI: supports OpenRouter (sk-or-...), Gemini AI Studio (AIza...), and Vertex Express (AQ....)."""
 
 from __future__ import annotations
 
@@ -20,9 +20,17 @@ def _config_path() -> Path:
 class JarvisAiBrain:
     def __init__(self) -> None:
         self.config_file = _config_path()
-        self.gemini_api_key: str = os.environ.get("GEMINI_API_KEY", "").strip()
-        self.model: str = os.environ.get("JARVIS_MODEL", "gemini-2.5-flash").strip()
+        self.gemini_api_key: str = os.environ.get("OPENROUTER_API_KEY", "").strip() or os.environ.get("GEMINI_API_KEY", "").strip()
+        self.model: str = os.environ.get("JARVIS_MODEL", "").strip()
         self._load_config()
+        if not self.model:
+            self.model = self._default_model_for_key(self.gemini_api_key)
+
+    @staticmethod
+    def _default_model_for_key(key: str) -> str:
+        if key.startswith("sk-or-"):
+            return "openrouter/free"
+        return "gemini-2.5-flash"
 
     def _load_config(self) -> None:
         if not self.config_file.exists():
@@ -36,10 +44,18 @@ class JarvisAiBrain:
         except Exception:  # noqa: BLE001
             pass
 
-    def save_config(self, gemini_api_key: str, model: str | None = None) -> None:
-        self.gemini_api_key = gemini_api_key.strip()
-        if model and model.strip():
-            self.model = model.strip()
+    def save_config(self, api_key: str, model: str | None = None) -> None:
+        self.gemini_api_key = api_key.strip()
+        chosen = (model or "").strip()
+        # Prevent mismatched default model when switching between OpenRouter and Gemini
+        if self.gemini_api_key.startswith("sk-or-"):
+            if not chosen or chosen.startswith("gemini-"):
+                chosen = "openrouter/free"
+        elif self.gemini_api_key:
+            if not chosen or chosen == "openrouter/free" or "/" in chosen:
+                chosen = "gemini-2.5-flash"
+        self.model = chosen or self._default_model_for_key(self.gemini_api_key)
+
         payload = {
             "gemini_api_key": self.gemini_api_key,
             "model": self.model,
@@ -50,6 +66,8 @@ class JarvisAiBrain:
     def mode(self) -> str:
         if not self.gemini_api_key:
             return "offline_commands"
+        if self.gemini_api_key.startswith("sk-or-"):
+            return "openrouter"
         if self.gemini_api_key.startswith("AQ."):
             return "vertex_express"
         return "gemini_api"
@@ -66,42 +84,75 @@ class JarvisAiBrain:
             return (
                 f"Команда «{prompt}» не найдена среди локальных действий Windows. "
                 "Чтобы Джарвис отвечал на любые вопросы через ИИ, нажмите «⚙️ Настройки ИИ» вверху окна "
-                "и вставьте бесплатный ключ с aistudio.google.com/api-keys."
+                "и вставьте бесплатный ключ OpenRouter (openrouter.ai/keys, работает в РФ без VPN) или Gemini API."
             )
 
         system_prompt = (
             "Ты — голосовой ассистент Джарвис для Windows ПК. "
-            "Отвечай кратко, дружелюбно и по-русски (1–3 предложения, удобно для озвучивания голосом).\n\n"
-            f"Запрос пользователя: {prompt}"
+            "Отвечай кратко, дружелюбно и по-русски (1–3 предложения, удобно для озвучивания голосом)."
         )
 
-        # Automatically route AQ.* keys to Vertex AI Express Mode and AIza* keys to AI Studio
+        if self.mode == "openrouter":
+            return await self._ask_openrouter(system_prompt, prompt)
+        return await self._ask_google(system_prompt, prompt)
+
+    async def _ask_openrouter(self, system_prompt: str, prompt: str) -> str:
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.gemini_api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://github.com/UnlockedMemory/jarvis-voice-ai",
+            "X-Title": "JARVIS Voice AI",
+        }
+        model_id = self.model if ("/" in self.model) else "openrouter/free"
+        body = {
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt},
+            ],
+        }
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(url, headers=headers, json=body)
+            if resp.status_code == 429:
+                return "Превышен бесплатный лимит OpenRouter. Подождите минуту и повторите запрос."
+            if resp.status_code in (400, 401, 402, 403, 404):
+                return f"Ошибка OpenRouter ({resp.status_code}): {resp.text[:180]}"
+            resp.raise_for_status()
+            choices = resp.json().get("choices", [])
+            if not choices:
+                return "Пустой ответ от OpenRouter."
+            content = choices[0].get("message", {}).get("content", "")
+            return str(content).strip() or "Пустой ответ от ИИ."
+
+    async def _ask_google(self, system_prompt: str, prompt: str) -> str:
+        full_prompt = f"{system_prompt}\n\nЗапрос пользователя: {prompt}"
         if self.gemini_api_key.startswith("AQ."):
             url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/{self.model}:generateContent"
             headers = {
                 "x-goog-api-key": self.gemini_api_key,
                 "Content-Type": "application/json",
             }
-            body = {"contents": [{"role": "user", "parts": [{"text": system_prompt}]}]}
+            body = {"contents": [{"role": "user", "parts": [{"text": full_prompt}]}]}
         else:
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{self.model}:generateContent?key={self.gemini_api_key}"
             )
             headers = {"Content-Type": "application/json"}
-            body = {"contents": [{"parts": [{"text": system_prompt}]}]}
+            body = {"contents": [{"parts": [{"text": full_prompt}]}]}
 
         async with httpx.AsyncClient(timeout=45.0) as client:
             resp = await client.post(url, headers=headers, json=body)
             if resp.status_code == 429:
-                return "Превышен бесплатный лимит запросов. Подождите минуту и попробуйте снова."
+                return "Превышен бесплатный лимит Google API. Подождите минуту и попробуйте снова."
             if resp.status_code in (400, 401, 403):
-                detail = resp.text[:220]
+                detail = resp.text[:200]
                 if "location" in detail.lower() or "region" in detail.lower():
-                    return "Google API недоступен в текущем регионе. Включите VPN (США/Европа) и повторите запрос."
-                return f"Ошибка ключа или запроса ({resp.status_code}). Проверьте API-ключ в «⚙️ Настройки ИИ»."
+                    return "Google API недоступен в текущем регионе. Включите VPN или используйте бесплатный ключ OpenRouter (без VPN)."
+                return f"Ошибка Google API ({resp.status_code}): {detail}"
             if resp.status_code == 404:
-                return f"Модель «{self.model}» не найдена. Попробуйте указать `gemini-2.5-flash` или `gemini-2.0-flash` в «⚙️ Настройки ИИ»."
+                return f"Модель «{self.model}» не найдена. Попробуйте `gemini-2.5-flash` или ключ OpenRouter (`openrouter/free`)."
             resp.raise_for_status()
             candidates = resp.json().get("candidates", [])
             if not candidates:

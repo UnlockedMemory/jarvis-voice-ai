@@ -186,18 +186,21 @@
 
   <div class="modal-bg" id="settingsModal">
     <div class="modal">
-      <h2>⚙️ Настройки ИИ (Gemini API)</h2>
+      <h2>⚙️ Настройки ИИ (OpenRouter / Gemini)</h2>
       <p style="font-size:13px;color:var(--muted);line-height:1.45">
-        Локальные команды Windows работают <b>без ключа</b>. Для свободных вопросов к ИИ вставьте бесплатный ключ с
-        <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--cyan)">aistudio.google.com</a>:
+        Локальные команды Windows работают <b>без ключа</b>. Для ИИ-ответов поддерживаются оба сервиса:<br/>
+        • <b>OpenRouter (без VPN в РФ):</b> ключ <code style="color:var(--cyan)">sk-or-...</code> с
+        <a href="https://openrouter.ai/keys" target="_blank" style="color:var(--cyan)">openrouter.ai/keys</a> (модель <code style="color:var(--cyan)">openrouter/free</code>)<br/>
+        • <b>Gemini API (нужен VPN в РФ):</b> ключ <code style="color:var(--cyan)">AIza...</code> с
+        <a href="https://aistudio.google.com/api-keys" target="_blank" style="color:var(--cyan)">aistudio.google.com/api-keys</a>
       </p>
       <div>
-        <label>Gemini API Key</label>
-        <input id="apiKeyInput" type="password" placeholder="AIza... или AQ...." />
+        <label>API Key (OpenRouter sk-or-... или Gemini AIza...)</label>
+        <input id="apiKeyInput" type="password" placeholder="sk-or-v1-... или AIza..." oninput="autoPickModel(this.value)" />
       </div>
       <div>
-        <label>Модель</label>
-        <input id="modelInput" type="text" value="gemini-2.5-flash" />
+        <label>Модель (выбирается автоматически по ключу)</label>
+        <input id="modelInput" type="text" value="openrouter/free" />
       </div>
       <div class="modal-actions">
         <button class="pill" onclick="closeSettings()">Отмена</button>
@@ -293,9 +296,19 @@
     function openSettings() { document.getElementById("settingsModal").classList.add("open"); }
     function closeSettings() { document.getElementById("settingsModal").classList.remove("open"); }
 
+    function autoPickModel(val) {
+      const k = (val || "").trim();
+      const m = document.getElementById("modelInput");
+      if (k.startsWith("sk-or-")) {
+        m.value = "openrouter/free";
+      } else if (k.startsWith("AIza") || k.startsWith("AQ.")) {
+        m.value = "gemini-2.5-flash";
+      }
+    }
+
     async function saveSettings() {
       const key = document.getElementById("apiKeyInput").value.trim();
-      const model = document.getElementById("modelInput").value.trim() || "gemini-2.5-flash";
+      const model = document.getElementById("modelInput").value.trim();
       const resp = await fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
